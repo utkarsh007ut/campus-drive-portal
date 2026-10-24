@@ -90,7 +90,6 @@ public class CampusDriveService {
 
         notificationService.notify(drive.getCompany().getEmail(), "Campus Drive Declined",
                 drive.getCollege().getName() + " declined your request. Reason: " + req.getDeclineNote());
-
         return new CampusDriveResponse(saved);
     }
 
