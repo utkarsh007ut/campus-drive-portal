@@ -88,6 +88,7 @@ public class CampusDriveService {
         drive.setRespondedAt(LocalDateTime.now());
         CampusDrive saved = driveRepository.save(drive);
 
+
         notificationService.notify(drive.getCompany().getEmail(), "Campus Drive Declined",
                 drive.getCollege().getName() + " declined your request. Reason: " + req.getDeclineNote());
         return new CampusDriveResponse(saved);
