@@ -1,13 +1,17 @@
 package com.campusdrive.portal.controller;
 
 import com.campusdrive.portal.dto.ApplicationResponse;
+import com.campusdrive.portal.dto.PageResponse;
 import com.campusdrive.portal.dto.RejectApplicationRequest;
+import com.campusdrive.portal.entity.ApplicationStatus;
 import com.campusdrive.portal.service.ApplicationService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -52,8 +56,13 @@ public class ApplicationController {
 
     @GetMapping("/job/{jobId}")
     @PreAuthorize("hasRole('COLLEGE') or hasRole('COMPANY')")
-    public List<ApplicationResponse> forJob(@PathVariable Long jobId) {
-        return applicationService.getApplicationsForJob(jobId);
+    public List<ApplicationResponse> forJob(@PathVariable Long jobId, Authentication authentication) {
+        Long userId = (Long) authentication.getPrincipal();
+        String role = authentication.getAuthorities().stream()
+                .findFirst()
+                .map(a -> a.getAuthority().replace("ROLE_", ""))
+                .orElse("");
+        return applicationService.getApplicationsForJob(jobId, userId, role);
     }
 
     @GetMapping("/student")
@@ -61,5 +70,40 @@ public class ApplicationController {
     public List<ApplicationResponse> forStudent(Authentication authentication) {
         Long studentId = (Long) authentication.getPrincipal();
         return applicationService.getApplicationsForStudent(studentId);
+    }
+
+    @GetMapping("/job/{jobId}/search")
+    @PreAuthorize("hasRole('COLLEGE') or hasRole('COMPANY')")
+    public PageResponse<ApplicationResponse> searchForJob(@PathVariable Long jobId,
+                                                          @RequestParam(required = false) ApplicationStatus status,
+                                                          @RequestParam(required = false) String studentName,
+                                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromDate,
+                                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime toDate,
+                                                          @RequestParam(defaultValue = "0") int page,
+                                                          @RequestParam(defaultValue = "10") int size,
+                                                          @RequestParam(required = false) String sortBy,
+                                                          @RequestParam(required = false, defaultValue = "desc") String sortDir,
+                                                          Authentication authentication) {
+        Long userId = (Long) authentication.getPrincipal();
+        String role = authentication.getAuthorities().stream()
+                .findFirst()
+                .map(a -> a.getAuthority().replace("ROLE_", ""))
+                .orElse("");
+        return applicationService.searchApplicationsForJob(jobId, userId, role, status, studentName, fromDate, toDate, page, size, sortBy, sortDir);
+    }
+
+    @GetMapping("/student/search")
+    @PreAuthorize("hasRole('STUDENT')")
+    public PageResponse<ApplicationResponse> searchMyApplications(@RequestParam(required = false) ApplicationStatus status,
+                                                                 @RequestParam(required = false) String company,
+                                                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromDate,
+                                                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime toDate,
+                                                                 @RequestParam(defaultValue = "0") int page,
+                                                                 @RequestParam(defaultValue = "10") int size,
+                                                                 @RequestParam(required = false) String sortBy,
+                                                                 @RequestParam(required = false, defaultValue = "desc") String sortDir,
+                                                                 Authentication authentication) {
+        Long studentId = (Long) authentication.getPrincipal();
+        return applicationService.searchApplicationsForStudent(studentId, status, company, fromDate, toDate, page, size, sortBy, sortDir);
     }
 }

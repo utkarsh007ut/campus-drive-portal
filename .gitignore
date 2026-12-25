@@ -31,4 +31,41 @@ build/
 
 ### VS Code ###
 .vscode/
-/src/main/resources/application.properties
+
+backups/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local database dumps and backups
+*.sql
+*.sql.gz
+
+# Local logs
+*.log
+
+# Local runtime files
+*.pid
+
+# Keep Flyway migrations trackable
+!/src/main/resources/db/**/*.sql
+# Local AI agent workspace
+.tiermux/
+
+# SpannerCG generated index
+.spannercg/*
+!.spannercg/.gitignore
+
+# Local test output
+/test_output.txt
+
+# Local uploaded resumes
+/uploads/
+
+# Private resume storage
+/data/resumes/
+
+# Internal development handover
+/handover.md
