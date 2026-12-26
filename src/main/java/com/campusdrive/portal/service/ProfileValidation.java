@@ -48,9 +48,10 @@ final class ProfileValidation {
         try {
             URI uri = new URI(cleaned);
             String scheme = uri.getScheme();
-            if (scheme == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+            boolean httpOrHttps = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+            if (scheme == null || !httpOrHttps || uri.isOpaque()
                     || uri.getHost() == null || uri.getHost().isBlank()
-                    || uri.getRawFragment() != null) {
+                    || uri.getRawUserInfo() != null) {
                 throw new IllegalArgumentException(field + " must be a valid HTTP or HTTPS URL");
             }
             return cleaned;
@@ -60,10 +61,6 @@ final class ProfileValidation {
     }
 
     static LocalDateTime cleanAvailability(LocalDateTime value) {
-        if (value == null) return null;
-        if (value.isBefore(LocalDateTime.now().minusYears(1))) {
-            throw new IllegalArgumentException("placementAvailabilityStart cannot be in the distant past");
-        }
         return value;
     }
 
@@ -91,11 +88,23 @@ final class ProfileValidation {
     }
 
     static Integer validateGraduationYear(Integer year) {
+        return validateYear(year, "graduationYear");
+    }
+
+    static Integer validateYear(Integer year, String field) {
         if (year == null) return null;
         if (year < MIN_GRADUATION_YEAR || year > MAX_GRADUATION_YEAR) {
-            throw new IllegalArgumentException("graduationYear must be between " + MIN_GRADUATION_YEAR + " and " + MAX_GRADUATION_YEAR);
+            throw new IllegalArgumentException(field + " must be between " + MIN_GRADUATION_YEAR + " and " + MAX_GRADUATION_YEAR);
         }
         return year;
+    }
+
+    static BigDecimal validatePercentage(BigDecimal value) {
+        if (value == null) return null;
+        if (value.compareTo(BigDecimal.ZERO) < 0 || value.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new IllegalArgumentException("percentage must be between 0 and 100");
+        }
+        return value.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     static Integer validateNonNegative(Integer value, String field) {
@@ -104,6 +113,11 @@ final class ProfileValidation {
             throw new IllegalArgumentException(field + " must be non-negative");
         }
         return value;
+    }
+
+    static String normalizeEnrollmentNumber(String value) {
+        String cleaned = cleanOptionalText(value, "enrollmentNumber", 100);
+        return cleaned == null ? null : cleaned.toUpperCase(Locale.ROOT);
     }
 
     static String normalizeVerificationStatus(String status) {

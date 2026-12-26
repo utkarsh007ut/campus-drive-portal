@@ -15,7 +15,9 @@ import com.campusdrive.portal.entity.College;
 import com.campusdrive.portal.entity.Student;
 import com.campusdrive.portal.repository.AcademicRecordRepository;
 import com.campusdrive.portal.repository.CollegeRepository;
+import com.campusdrive.portal.repository.EducationalQualificationRepository;
 import com.campusdrive.portal.repository.StudentRepository;
+import com.campusdrive.portal.repository.StudentSkillRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 
 @Service
 @Transactional(readOnly = true)
@@ -43,15 +46,24 @@ public class StudentService {
     private final StudentRepository studentRepository;
     private final CollegeRepository collegeRepository;
     private final AcademicRecordRepository academicRecordRepository;
+    private final EducationalQualificationRepository educationalQualificationRepository;
+    private final StudentSkillRepository studentSkillRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ProfileCompletenessService profileCompletenessService;
 
     public StudentService(StudentRepository studentRepository, CollegeRepository collegeRepository,
                           AcademicRecordRepository academicRecordRepository,
-                          PasswordEncoder passwordEncoder) {
+                          EducationalQualificationRepository educationalQualificationRepository,
+                          StudentSkillRepository studentSkillRepository,
+                          PasswordEncoder passwordEncoder,
+                          ProfileCompletenessService profileCompletenessService) {
         this.studentRepository = studentRepository;
         this.collegeRepository = collegeRepository;
         this.academicRecordRepository = academicRecordRepository;
+        this.educationalQualificationRepository = educationalQualificationRepository;
+        this.studentSkillRepository = studentSkillRepository;
         this.passwordEncoder = passwordEncoder;
+        this.profileCompletenessService = profileCompletenessService;
     }
 
     @Transactional
@@ -143,32 +155,81 @@ public class StudentService {
 
     @Transactional
     public StudentProfileResponse updateAcademicProfile(Long studentId, Long requesterId, String role,
-                                                       AcademicProfileUpdateRequest req) {
+                                                        AcademicProfileUpdateRequest req) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new IllegalArgumentException("Student not found"));
         requireAcademicModify(student, requesterId, role);
 
-        String enrollmentNumber = ProfileValidation.cleanOptionalText(req.getEnrollmentNumber(), "enrollmentNumber", 100);
-        if (enrollmentNumber != null && studentRepository.existsByEnrollmentNumberIgnoreCaseAndIdNot(enrollmentNumber, studentId)) {
-            throw new IllegalStateException("Enrollment number already in use");
+        String enrollmentNumber = ProfileValidation.normalizeEnrollmentNumber(req.getEnrollmentNumber());
+        Long collegeId = student.getCollege().getId();
+        if (enrollmentNumber != null && studentRepository
+                .existsByCollegeIdAndEnrollmentNumberIgnoreCaseAndIdNot(collegeId, enrollmentNumber, studentId)) {
+            throw new IllegalStateException("Enrollment number already in use for this college");
         }
-        student.setEnrollmentNumber(enrollmentNumber);
-        student.setBranch(ProfileValidation.cleanOptionalText(req.getBranch(), "branch", 100));
-        student.setSpecialization(ProfileValidation.cleanOptionalText(req.getSpecialization(), "specialization", 100));
-        student.setGraduationYear(ProfileValidation.validateGraduationYear(req.getGraduationYear()));
-        student.setCurrentSemester(ProfileValidation.validateSemester(req.getCurrentSemester()));
+        String branch = ProfileValidation.cleanOptionalText(req.getBranch(), "branch", 100);
+        String specialization = ProfileValidation.cleanOptionalText(req.getSpecialization(), "specialization", 100);
+        Integer graduationYear = ProfileValidation.validateGraduationYear(req.getGraduationYear());
+        Integer currentSemester = ProfileValidation.validateSemester(req.getCurrentSemester());
         ProfileValidation.validateCgpa(req.getCgpa());
-        student.setCgpa(req.getCgpa());
-        student.setActiveBacklogs(ProfileValidation.validateNonNegative(req.getActiveBacklogs(), "activeBacklogs"));
-        student.setHistoricalBacklogs(ProfileValidation.validateNonNegative(req.getHistoricalBacklogs(), "historicalBacklogs"));
-        student.setQualifications(ProfileValidation.cleanOptionalText(req.getQualifications(), "qualifications", 1000));
-        String status = ProfileValidation.normalizeVerificationStatus(req.getAcademicVerificationStatus());
-        if (status != null) {
-            student.setAcademicVerificationStatus(status);
+        Double cgpa = req.getCgpa();
+        Integer activeBacklogs = ProfileValidation.validateNonNegative(req.getActiveBacklogs(), "activeBacklogs");
+        Integer historicalBacklogs = ProfileValidation.validateNonNegative(req.getHistoricalBacklogs(), "historicalBacklogs");
+        String qualifications = ProfileValidation.cleanOptionalText(req.getQualifications(), "qualifications", 1000);
+
+        String storedEnrollment = ProfileValidation.normalizeEnrollmentNumber(student.getEnrollmentNumber());
+        boolean materialChange = !Objects.equals(storedEnrollment, enrollmentNumber)
+                || !Objects.equals(student.getBranch(), branch)
+                || !Objects.equals(student.getSpecialization(), specialization)
+                || !Objects.equals(student.getGraduationYear(), graduationYear)
+                || !Objects.equals(student.getCurrentSemester(), currentSemester)
+                || !Objects.equals(student.getCgpa(), cgpa)
+                || !Objects.equals(student.getActiveBacklogs(), activeBacklogs)
+                || !Objects.equals(student.getHistoricalBacklogs(), historicalBacklogs)
+                || !Objects.equals(student.getQualifications(), qualifications);
+
+        if (materialChange) {
+            invalidateAcademicVerification(student);
         }
+
+        student.setEnrollmentNumber(enrollmentNumber);
+        student.setBranch(branch);
+        student.setSpecialization(specialization);
+        student.setGraduationYear(graduationYear);
+        student.setCurrentSemester(currentSemester);
+        student.setCgpa(cgpa);
+        student.setActiveBacklogs(activeBacklogs);
+        student.setHistoricalBacklogs(historicalBacklogs);
+        student.setQualifications(qualifications);
         student.setUpdatedAt(LocalDateTime.now());
 
         return new StudentProfileResponse(studentRepository.save(student));
+    }
+
+    @Transactional
+    public StudentProfileResponse verifyAcademicProfile(Long studentId, Long requesterId, String role, String status) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        requireAcademicModify(student, requesterId, role);
+        String normalized = ProfileValidation.normalizeVerificationStatus(status);
+        if (normalized == null) {
+            throw new IllegalArgumentException("status is required");
+        }
+        student.setAcademicVerificationStatus(normalized);
+        if ("VERIFIED".equals(normalized)) {
+            student.setAcademicVerifiedByCollegeId(requesterId);
+            student.setAcademicVerifiedAt(LocalDateTime.now());
+        } else {
+            student.setAcademicVerifiedByCollegeId(null);
+            student.setAcademicVerifiedAt(null);
+        }
+        student.setUpdatedAt(LocalDateTime.now());
+        return new StudentProfileResponse(studentRepository.save(student));
+    }
+
+    private void invalidateAcademicVerification(Student student) {
+        student.setAcademicVerificationStatus("UNVERIFIED");
+        student.setAcademicVerifiedByCollegeId(null);
+        student.setAcademicVerifiedAt(null);
     }
 
     public List<AcademicRecordResponse> getAcademicRecords(Long studentId, Long requesterId, String role) {
@@ -207,7 +268,8 @@ public class StudentService {
         if (percentage != null) {
             percentage = percentage.setScale(2, java.math.RoundingMode.HALF_UP);
         }
-        String verificationStatus = ProfileValidation.normalizeVerificationStatus(req.getVerificationStatus());
+        String qualification = ProfileValidation.cleanOptionalText(req.getQualification(), "qualification", 100);
+        String institution = ProfileValidation.cleanOptionalText(req.getInstitution(), "institution", 255);
 
         AcademicRecord record = academicRecordRepository.findByStudentIdAndSemester(studentId, semester)
                 .orElseGet(() -> {
@@ -217,21 +279,58 @@ public class StudentService {
                     return r;
                 });
 
+        boolean materialChange = record.getId() == null
+                || !Objects.equals(record.getAcademicYear(), academicYear)
+                || !Objects.equals(record.getQualification(), qualification)
+                || !Objects.equals(record.getInstitution(), institution)
+                || !Objects.equals(record.getCgpa(), cgpa)
+                || !Objects.equals(record.getSgpa(), sgpa)
+                || !Objects.equals(record.getPercentage(), percentage)
+                || !Objects.equals(record.getBacklogs(), backlogs)
+                || !Objects.equals(record.getSubjectsPassed(), subjectsPassed)
+                || !Objects.equals(record.getSubjectsTotal(), subjectsTotal);
+
         record.setAcademicYear(academicYear);
-        record.setQualification(ProfileValidation.cleanOptionalText(req.getQualification(), "qualification", 100));
-        record.setInstitution(ProfileValidation.cleanOptionalText(req.getInstitution(), "institution", 255));
+        record.setQualification(qualification);
+        record.setInstitution(institution);
         record.setCgpa(cgpa);
         record.setSgpa(sgpa);
         record.setPercentage(percentage);
-        record.setBacklogs(backlogs != null ? backlogs : 0);
+        record.setBacklogs(backlogs);
         record.setSubjectsPassed(subjectsPassed);
         record.setSubjectsTotal(subjectsTotal);
-        if (verificationStatus != null) {
-            record.setVerificationStatus(verificationStatus);
+
+        if (materialChange) {
+            record.setVerificationStatus("UNVERIFIED");
+            record.setVerifiedByCollegeId(null);
+            record.setVerifiedAt(null);
         }
 
         AcademicRecord saved = academicRecordRepository.save(record);
         return new AcademicRecordResponse(saved);
+    }
+
+    @Transactional
+    public AcademicRecordResponse verifyAcademicRecord(Long studentId, Long recordId, Long requesterId, String role,
+                                                       String status) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        requireAcademicModify(student, requesterId, role);
+        AcademicRecord record = academicRecordRepository.findByIdAndStudentId(recordId, studentId)
+                .orElseThrow(() -> new NoSuchElementException("Academic record not found"));
+        String normalized = ProfileValidation.normalizeVerificationStatus(status);
+        if (normalized == null) {
+            throw new IllegalArgumentException("status is required");
+        }
+        record.setVerificationStatus(normalized);
+        if ("VERIFIED".equals(normalized)) {
+            record.setVerifiedByCollegeId(requesterId);
+            record.setVerifiedAt(LocalDateTime.now());
+        } else {
+            record.setVerifiedByCollegeId(null);
+            record.setVerifiedAt(null);
+        }
+        return new AcademicRecordResponse(academicRecordRepository.save(record));
     }
 
     @Transactional
@@ -246,43 +345,17 @@ public class StudentService {
 
     /* ---------- profile completeness ---------- */
 
-    public ProfileCompletenessResponse getProfileCompleteness(Long studentId, Long requesterId, String role) {
-        Student student = studentRepository.findById(studentId)
-                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
-        requireProfileAccess(student, requesterId, role);
+    public ProfileCompletenessResponse getProfileCompleteness(
+        Long studentId, Long requesterId, String role) {
 
-        int score = 0;
-        List<String> missing = new ArrayList<>();
-        List<String> suggestions = new ArrayList<>();
+    Student student = studentRepository.findById(studentId)
+            .orElseThrow(() -> new java.util.NoSuchElementException(
+                    "Student not found"));
 
-        // Core identity (20 points)
-        if (!isBlank(student.getName())) score += 10; else missing.add("name");
-        if (!isBlank(student.getEmail())) score += 10; else missing.add("email");
+    requireProfileAccess(student, requesterId, role);
 
-        // Academic info (30 points) - authoritative values
-        if (student.getBranch() != null && !student.getBranch().isBlank()) score += 8; else missing.add("branch");
-        if (student.getGraduationYear() != null) score += 7; else missing.add("graduationYear");
-        if (student.getCgpa() != null) score += 8; else missing.add("cgpa");
-        if (student.getEnrollmentNumber() != null && !student.getEnrollmentNumber().isBlank()) score += 7; else missing.add("enrollmentNumber");
-
-        // Profile details (25 points)
-        if (!isBlank(student.getHeadline())) score += 8; else missing.add("headline");
-        if (!isBlank(student.getCareerObjective())) score += 8; else missing.add("careerObjective");
-        if (!isBlank(student.getContactEmail())) score += 9; else missing.add("contactEmail");
-
-        // Links & preferences (25 points)
-        if (!isBlank(student.getLinkedinProfile())) score += 8; else missing.add("linkedinProfile");
-        if (!isBlank(student.getGithubProfile())) score += 8; else missing.add("githubProfile");
-        if (!isBlank(student.getPreferredJobRoles())) score += 9; else missing.add("preferredJobRoles");
-
-        if (score < 100) {
-            suggestions.add("Complete missing profile sections to improve visibility to employers.");
-            if (student.getCgpa() == null) suggestions.add("Add your CGPA - it is used for eligibility checks.");
-            if (isBlank(student.getBranch())) suggestions.add("Add your branch - it is used for eligibility checks.");
-        }
-
-        return new ProfileCompletenessResponse(score, missing, suggestions);
-    }
+    return profileCompletenessService.assess(student, role);
+}
 
     /* ---------- authorization ---------- */
 

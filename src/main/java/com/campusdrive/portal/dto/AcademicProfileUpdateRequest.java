@@ -26,7 +26,4 @@ public class AcademicProfileUpdateRequest {
 
     @Size(max = 1000)
     private String qualifications;
-
-    @Size(max = 30)
-    private String academicVerificationStatus;
 }

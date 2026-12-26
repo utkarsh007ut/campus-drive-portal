@@ -13,7 +13,8 @@ import java.util.Optional;
 public interface StudentRepository extends JpaRepository<Student, Long> {
     Optional<Student> findByEmail(String email);
     boolean existsByEmailIgnoreCase(String email);
-    boolean existsByEnrollmentNumberIgnoreCaseAndIdNot(String enrollmentNumber, Long id);
+    boolean existsByCollegeIdAndEnrollmentNumberIgnoreCase(Long collegeId, String enrollmentNumber);
+    boolean existsByCollegeIdAndEnrollmentNumberIgnoreCaseAndIdNot(Long collegeId, String enrollmentNumber, Long id);
 
     @Query("select s from Student s join fetch s.college where s.college.id = :collegeId")
     List<Student> findByCollegeId(@Param("collegeId") Long collegeId);

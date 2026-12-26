@@ -20,9 +20,11 @@ ALTER TABLE students
     ADD COLUMN specialization VARCHAR(100) NULL,
     ADD COLUMN current_semester INT NULL,
     ADD COLUMN academic_verification_status VARCHAR(30) NULL DEFAULT 'UNVERIFIED',
+    ADD COLUMN academic_verified_by_college_id BIGINT NULL,
+    ADD COLUMN academic_verified_at DATETIME(6) NULL,
     ADD COLUMN historical_backlogs INT NULL,
     ADD COLUMN updated_at DATETIME(6) NULL,
-    ADD CONSTRAINT uq_students_enrollment_number UNIQUE (enrollment_number);
+    ADD CONSTRAINT uq_students_college_enrollment UNIQUE (college_id, enrollment_number);
 
 -- Student skills (structured, normalized)
 CREATE TABLE student_skills (
@@ -132,10 +134,12 @@ CREATE TABLE academic_records (
     cgpa DECIMAL(4,2) NULL,
     sgpa DECIMAL(4,2) NULL,
     percentage DECIMAL(5,2) NULL,
-    backlogs INT NULL DEFAULT 0,
+    backlogs INT NULL,
     subjects_passed INT NULL,
     subjects_total INT NULL,
     verification_status VARCHAR(30) NULL DEFAULT 'UNVERIFIED',
+    verified_by_college_id BIGINT NULL,
+    verified_at DATETIME(6) NULL,
     created_at DATETIME(6) NULL,
     updated_at DATETIME(6) NULL,
     PRIMARY KEY (id),
@@ -145,5 +149,33 @@ CREATE TABLE academic_records (
 
 CREATE INDEX idx_academic_records_student ON academic_records(student_id);
 
+-- Structured previous educational qualifications (independent of semester records)
+CREATE TABLE educational_qualifications (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    student_id BIGINT NOT NULL,
+    qualification_type VARCHAR(30) NOT NULL,
+    degree_title VARCHAR(200) NOT NULL,
+    institution_name VARCHAR(255) NOT NULL,
+    board_or_university VARCHAR(255) NULL,
+    field_of_study VARCHAR(150) NULL,
+    start_year INT NULL,
+    completion_year INT NULL,
+    status VARCHAR(30) NOT NULL,
+    percentage DECIMAL(5,2) NULL,
+    cgpa DECIMAL(5,2) NULL,
+    max_cgpa DECIMAL(5,2) NULL,
+    description TEXT NULL,
+    verification_status VARCHAR(30) NULL DEFAULT 'UNVERIFIED',
+    verified_by_college_id BIGINT NULL,
+    verified_at DATETIME(6) NULL,
+    created_at DATETIME(6) NULL,
+    updated_at DATETIME(6) NULL,
+    qualification_fingerprint VARCHAR(64) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_educational_qualifications_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+    CONSTRAINT uq_educational_qualification_fingerprint UNIQUE (student_id, qualification_fingerprint)
+);
+
+CREATE INDEX idx_educational_qualifications_student ON educational_qualifications(student_id);
 -- Ensure at most one active resume per student (enforced at application level too)
 -- No unique index here because soft-deleted resumes may exist; application logic enforces single active.

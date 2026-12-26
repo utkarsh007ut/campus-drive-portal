@@ -39,6 +39,8 @@ public class StudentProfileResponse {
     private final String specialization;
     private final Integer currentSemester;
     private final String academicVerificationStatus;
+    private final Long academicVerifiedByCollegeId;
+    private final LocalDateTime academicVerifiedAt;
 
     private final LocalDateTime updatedAt;
 
@@ -71,6 +73,8 @@ public class StudentProfileResponse {
         this.specialization = student.getSpecialization();
         this.currentSemester = student.getCurrentSemester();
         this.academicVerificationStatus = student.getAcademicVerificationStatus();
+        this.academicVerifiedByCollegeId = student.getAcademicVerifiedByCollegeId();
+        this.academicVerifiedAt = student.getAcademicVerifiedAt();
         this.updatedAt = student.getUpdatedAt();
     }
 }

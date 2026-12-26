@@ -4,6 +4,7 @@ import com.campusdrive.portal.dto.AddStudentRequest;
 import com.campusdrive.portal.dto.AcademicProfileUpdateRequest;
 import com.campusdrive.portal.dto.AcademicRecordRequest;
 import com.campusdrive.portal.dto.AcademicRecordResponse;
+import com.campusdrive.portal.dto.AcademicVerificationRequest;
 import com.campusdrive.portal.dto.PageResponse;
 import com.campusdrive.portal.dto.ProfileCompletenessResponse;
 import com.campusdrive.portal.dto.StudentProfileResponse;
@@ -60,6 +61,7 @@ public class StudentController {
     /* ---------- student profile (student-owned, college-readable) ---------- */
 
     @GetMapping("/{studentId}/profile")
+    @PreAuthorize("hasAnyRole('STUDENT', 'COLLEGE')")
     public StudentProfileResponse getProfile(@PathVariable Long studentId, Authentication authentication) {
         Long requesterId = (Long) authentication.getPrincipal();
         String role = authentication.getAuthorities().stream()
@@ -68,6 +70,7 @@ public class StudentController {
     }
 
     @PutMapping("/{studentId}/profile")
+    @PreAuthorize("hasRole('STUDENT')")
     public StudentProfileResponse updateProfile(@PathVariable Long studentId,
                                                 @Valid @RequestBody StudentProfileUpdateRequest req,
                                                 Authentication authentication) {
@@ -78,6 +81,7 @@ public class StudentController {
     }
 
     @GetMapping("/{studentId}/profile/completeness")
+    @PreAuthorize("hasAnyRole('STUDENT', 'COLLEGE')")
     public ProfileCompletenessResponse getProfileCompleteness(@PathVariable Long studentId,
                                                               Authentication authentication) {
         Long requesterId = (Long) authentication.getPrincipal();
@@ -89,6 +93,7 @@ public class StudentController {
     /* ---------- academic records (college-controlled, student-readable) ---------- */
 
     @PutMapping("/{studentId}/academic-profile")
+    @PreAuthorize("hasRole('COLLEGE')")
     public StudentProfileResponse updateAcademicProfile(@PathVariable Long studentId,
                                                         @Valid @RequestBody AcademicProfileUpdateRequest req,
                                                         Authentication authentication) {
@@ -99,6 +104,7 @@ public class StudentController {
     }
 
     @GetMapping("/{studentId}/academic-records")
+    @PreAuthorize("hasAnyRole('STUDENT', 'COLLEGE')")
     public List<AcademicRecordResponse> getAcademicRecords(@PathVariable Long studentId,
                                                            Authentication authentication) {
         Long requesterId = (Long) authentication.getPrincipal();
@@ -108,6 +114,7 @@ public class StudentController {
     }
 
     @PutMapping("/{studentId}/academic-records")
+    @PreAuthorize("hasRole('COLLEGE')")
     public AcademicRecordResponse upsertAcademicRecord(@PathVariable Long studentId,
                                                        @Valid @RequestBody AcademicRecordRequest req,
                                                        Authentication authentication) {
@@ -118,6 +125,7 @@ public class StudentController {
     }
 
     @DeleteMapping("/{studentId}/academic-records/{recordId}")
+    @PreAuthorize("hasRole('COLLEGE')")
     public void deleteAcademicRecord(@PathVariable Long studentId,
                                      @PathVariable Long recordId,
                                      Authentication authentication) {
@@ -125,5 +133,30 @@ public class StudentController {
         String role = authentication.getAuthorities().stream()
                 .findFirst().map(a -> a.getAuthority().replace("ROLE_", "")).orElse("");
         studentService.deleteAcademicRecord(studentId, recordId, requesterId, role);
+    }
+
+    /* ---------- explicit academic verification actions (owning college only) ---------- */
+
+    @PostMapping("/{studentId}/academic-profile/verification")
+    @PreAuthorize("hasRole('COLLEGE')")
+    public StudentProfileResponse verifyAcademicProfile(@PathVariable Long studentId,
+                                                        @Valid @RequestBody AcademicVerificationRequest req,
+                                                        Authentication authentication) {
+        Long requesterId = (Long) authentication.getPrincipal();
+        String role = authentication.getAuthorities().stream()
+                .findFirst().map(a -> a.getAuthority().replace("ROLE_", "")).orElse("");
+        return studentService.verifyAcademicProfile(studentId, requesterId, role, req.getStatus());
+    }
+
+    @PostMapping("/{studentId}/academic-records/{recordId}/verification")
+    @PreAuthorize("hasRole('COLLEGE')")
+    public AcademicRecordResponse verifyAcademicRecord(@PathVariable Long studentId,
+                                                       @PathVariable Long recordId,
+                                                       @Valid @RequestBody AcademicVerificationRequest req,
+                                                       Authentication authentication) {
+        Long requesterId = (Long) authentication.getPrincipal();
+        String role = authentication.getAuthorities().stream()
+                .findFirst().map(a -> a.getAuthority().replace("ROLE_", "")).orElse("");
+        return studentService.verifyAcademicRecord(studentId, recordId, requesterId, role, req.getStatus());
     }
 }

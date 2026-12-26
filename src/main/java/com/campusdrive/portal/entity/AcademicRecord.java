@@ -43,8 +43,7 @@ public class AcademicRecord {
     @Column(precision = 5, scale = 2)
     private BigDecimal percentage;
 
-    @Column(nullable = false)
-    private Integer backlogs = 0;
+    private Integer backlogs;
 
     private Integer subjectsPassed;
 
@@ -53,21 +52,34 @@ public class AcademicRecord {
     @Column(length = 30)
     private String verificationStatus = "UNVERIFIED";
 
+    private Long verifiedByCollegeId;
+
+    private LocalDateTime verifiedAt;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
 
     @PrePersist
     void onCreate() {
-        LocalDateTime now = LocalDateTime.now();
-        if (createdAt == null) createdAt = now;
-        if (updatedAt == null) updatedAt = now;
-        if (backlogs == null) backlogs = 0;
-        if (verificationStatus == null) verificationStatus = "UNVERIFIED";
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        applyLifecycleRules();
     }
 
     @PreUpdate
     void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        applyLifecycleRules();
+    }
+
+    private void applyLifecycleRules() {
+        LocalDateTime now = LocalDateTime.now();
+        updatedAt = now;
+        if (verificationStatus == null) {
+            verificationStatus = "UNVERIFIED";
+        }
+        if (!"VERIFIED".equals(verificationStatus)) {
+            verifiedByCollegeId = null;
+            verifiedAt = null;
+        }
     }
 }

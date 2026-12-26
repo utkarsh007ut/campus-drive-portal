@@ -32,7 +32,4 @@ public class AcademicRecordRequest {
     private Integer subjectsPassed;
 
     private Integer subjectsTotal;
-
-    @Size(max = 30)
-    private String verificationStatus;
 }

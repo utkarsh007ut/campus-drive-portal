@@ -6,9 +6,10 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Entity
-@Table(name = "students", uniqueConstraints = @UniqueConstraint(name = "uq_students_enrollment_number", columnNames = "enrollment_number"))
+@Table(name = "students", uniqueConstraints = @UniqueConstraint(name = "uq_students_college_enrollment", columnNames = {"college_id", "enrollment_number"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -94,6 +95,10 @@ public class Student {
     @Column(length = 30)
     private String academicVerificationStatus = "UNVERIFIED";
 
+    private Long academicVerifiedByCollegeId;
+
+    private LocalDateTime academicVerifiedAt;
+
     private LocalDateTime updatedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -101,8 +106,27 @@ public class Student {
     private College college;
 
     @PrePersist
+    void onCreate() {
+        applyLifecycleRules();
+    }
+
     @PreUpdate
     void onUpdate() {
+        applyLifecycleRules();
+    }
+
+    private void applyLifecycleRules() {
         updatedAt = LocalDateTime.now();
+        if (academicVerificationStatus == null) {
+            academicVerificationStatus = "UNVERIFIED";
+        }
+        if (enrollmentNumber != null) {
+            String normalized = enrollmentNumber.trim().toUpperCase(Locale.ROOT);
+            enrollmentNumber = normalized.isEmpty() ? null : normalized;
+        }
+        if (!"VERIFIED".equals(academicVerificationStatus)) {
+            academicVerifiedByCollegeId = null;
+            academicVerifiedAt = null;
+        }
     }
 }

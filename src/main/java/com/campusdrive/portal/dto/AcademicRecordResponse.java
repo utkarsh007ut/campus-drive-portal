@@ -21,6 +21,8 @@ public class AcademicRecordResponse {
     private final Integer subjectsPassed;
     private final Integer subjectsTotal;
     private final String verificationStatus;
+    private final Long verifiedByCollegeId;
+    private final LocalDateTime verifiedAt;
     private final LocalDateTime createdAt;
     private final LocalDateTime updatedAt;
 
@@ -38,6 +40,8 @@ public class AcademicRecordResponse {
         this.subjectsPassed = record.getSubjectsPassed();
         this.subjectsTotal = record.getSubjectsTotal();
         this.verificationStatus = record.getVerificationStatus();
+        this.verifiedByCollegeId = record.getVerifiedByCollegeId();
+        this.verifiedAt = record.getVerifiedAt();
         this.createdAt = record.getCreatedAt();
         this.updatedAt = record.getUpdatedAt();
     }
